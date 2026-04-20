@@ -1,0 +1,300 @@
+<?php
+
+namespace Tests\Unit;
+
+use Tests\TestCase;
+use App\Models\Product;
+use App\Services\ProductService;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
+
+/**
+ * Unit tests for the ProductService.
+ *
+ * We are mocking the Product model to ensure these tests
+ * only verify the service's logic, not the database interaction.
+ */
+class ProductServiceTest extends TestCase
+{
+    /**
+     * Test the getAllProducts method.
+     */
+    public function test_get_all_products_returns_a_collection(): void
+    {
+        // Use Mockery to mock the static 'all' method on the Product model
+        $mock = Mockery::mock('alias:App\Models\Product');
+        $mock->shouldReceive('all')
+             ->once()
+             ->andReturn(new Collection([
+                 new Product(['name' => 'Test Product 1']),
+                 new Product(['name' => 'Test Product 2']),
+             ]));
+
+        $service = new ProductService();
+        $products = $service->getAllProducts();
+
+        $this->assertInstanceOf(Collection::class, $products);
+        $this->assertCount(2, $products);
+    }
+
+    /**
+     * Test the getProductById method.
+     */
+    public function test_get_product_by_id_returns_a_product(): void
+    {
+        $product = new Product(['id' => 1, 'name' => 'Test Product']);
+
+        $mock = Mockery::mock('alias:App\Models\Product');
+        $mock->shouldReceive('find')
+             ->once()
+             ->with(1)
+             ->andReturn($product);
+
+        $service = new ProductService();
+        $foundProduct = $service->getProductById(1);
+
+        $this->assertInstanceOf(Product::class, $foundProduct);
+        $this->assertEquals(1, $foundProduct->id);
+    }
+
+    /**
+     * Test the createProduct method.
+     */
+    public function test_create_product_creates_a_new_product(): void
+    {
+        $data = ['name' => 'New Product', 'price' => 19.99];
+        $createdProduct = new Product($data);
+        $createdProduct->id = 1;
+
+        $mock = Mockery::mock('alias:App\Models\Product');
+        $mock->shouldReceive('create')
+             ->once()
+             ->with($data)
+             ->andReturn($createdProduct);
+
+        $service = new ProductService();
+        $result = $service->createProduct($data);
+
+        $this->assertInstanceOf(Product::class, $result);
+        $this->assertEquals('New Product', $result->name);
+    }
+
+    /**
+     * Test the updateProduct method.
+     */
+    public function test_update_product_returns_true_on_success(): void
+    {
+        $product = new Product(['id' => 1, 'name' => 'Old Name']);
+        $data = ['name' => 'New Name'];
+
+        // Mock the instance method 'update'
+        $mock = Mockery::mock($product);
+        $mock->shouldReceive('update')
+             ->once()
+             ->with($data)
+             ->andReturn(true);
+
+        $service = new ProductService();
+        $result = $service->updateProduct($mock, $data);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Test the deleteProduct method.
+     */
+    public function test_delete_product_returns_true_on_success(): void
+    {
+        $product = new Product(['id' => 1]);
+
+        // Mock the instance method 'delete'
+        $mock = Mockery::mock($product);
+        $mock->shouldReceive('delete')
+             ->once()
+             ->andReturn(true);
+
+        $service = new ProductService();
+        $result = $service->deleteProduct($mock);
+
+        $this->assertTrue($result);
+    }
+
+    /**
+     * Clean up Mockery after each test.
+     */
+    protected function tearDown(): void
+    {
+        Mockery::close();
+        parent::tearDown();
+    }
+}
+```php
+<?php
+
+namespace Tests\Unit;
+
+use Tests\TestCase;
+use App\Models\Product;
+use App\Services\Interfaces\ProductServiceInterface;
+use App\Http\Controllers\TestController;
+use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Collection;
+use Mockery;
+use Illuminate\View\View;
+use Illuminate\Http\RedirectResponse;
+
+/**
+ * Unit tests for the TestController.
+ *
+ * We are mocking the ProductServiceInterface to isolate the controller's logic
+ * from the service and the database.
+ */
+class TestControllerTest extends TestCase
+{
+    /**
+     * Test the index method.
+     */
+    public function test_index_method_returns_view_with_products(): void
+    {
+        $mockService = Mockery::mock(ProductServiceInterface::class);
+        $mockService->shouldReceive('getAllProducts')
+                    ->once()
+                    ->andReturn(new Collection([
+                        new Product(['name' => 'Test Product']),
+                    ]));
+
+        // Create a new controller instance with the mocked service
+        $controller = new TestController($mockService);
+        $view = $controller->index();
+
+        $this->assertInstanceOf(View::class, $view);
+        $this->assertArrayHasKey('products', $view->getData());
+        $this->assertInstanceOf(Collection::class, $view->getData()['products']);
+    }
+
+    /**
+     * Test the store method.
+     */
+    public function test_store_method_creates_a_product_and_redirects(): void
+    {
+        $mockService = Mockery::mock(ProductServiceInterface::class);
+        $mockService->shouldReceive('createProduct')
+                    ->once()
+                    ->andReturn(new Product(['name' => 'New Product', 'price' => 20.00]));
+
+        $request = Request::create('/products', 'POST', [
+            'name' => 'New Product',
+            'price' => 20.00,
+            'description' => 'A new description'
+        ]);
+
+        // Create a new controller instance with the mocked service
+        $controller = new TestController($mockService);
+        $response = $controller->store($request);
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertEquals(route('products.index'), $response->getTargetUrl());
+    }
+
+    /**
+     * Clean up Mockery after each test.
+     */
+    protected function tearDown(): void
+    {
+        Mockery::close();
+        parent::tearDown();
+    }
+}
+```php
+<?php
+
+namespace Tests\Unit;
+
+use Tests\TestCase;
+use App\Models\Product;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+/**
+ * Unit tests for the Product model.
+ *
+ * The RefreshDatabase trait is used to migrate and reset the database
+ * for each test, ensuring a clean state.
+ */
+class ProductTest extends TestCase
+{
+    // This trait will automatically handle migrations for us
+    use RefreshDatabase;
+
+    /**
+     * Test if a product can be created.
+     */
+    public function test_product_can_be_created(): void
+    {
+        $product = Product::create([
+            'name' => 'Test Product',
+            'price' => 9.99,
+            'description' => 'A test description.'
+        ]);
+
+        $this->assertNotNull($product);
+        $this->assertDatabaseHas('products', [
+            'name' => 'Test Product',
+            'price' => 9.99,
+        ]);
+    }
+
+    /**
+     * Test if a product can be retrieved.
+     */
+    public function test_product_can_be_retrieved(): void
+    {
+        $product = Product::create([
+            'name' => 'Test Product',
+            'price' => 9.99,
+        ]);
+
+        $foundProduct = Product::find($product->id);
+
+        $this->assertNotNull($foundProduct);
+        $this->assertEquals('Test Product', $foundProduct->name);
+    }
+
+    /**
+     * Test if a product can be updated.
+     */
+    public function test_product_can_be_updated(): void
+    {
+        $product = Product::create([
+            'name' => 'Old Name',
+            'price' => 10.00,
+        ]);
+
+        $product->update([
+            'name' => 'New Name',
+        ]);
+
+        $this->assertEquals('New Name', $product->name);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'name' => 'New Name',
+        ]);
+    }
+
+    /**
+     * Test if a product can be deleted.
+     */
+    public function test_product_can_be_deleted(): void
+    {
+        $product = Product::create([
+            'name' => 'Test Product',
+            'price' => 5.50,
+        ]);
+
+        $product->delete();
+
+        $this->assertDatabaseMissing('products', [
+            'id' => $product->id,
+        ]);
+    }
+}

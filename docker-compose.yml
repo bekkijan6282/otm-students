@@ -1,0 +1,69 @@
+services:
+  otm-db:
+    image: postgres
+    container_name: otm-db
+    restart: always
+    ports:
+      - "5431:5432"
+    environment:
+      POSTGRES_USER: otm_user
+      POSTGRES_PASSWORD: otm@pass@#!
+      PGDATA: /data/postgres
+      POSTGRES_DB: otm_students
+    volumes:
+      - local_pgdata:/var/lib/postgresql/data
+    networks:
+      - ijtimoiy-network
+  otmpgadmin:
+    image: dpage/pgadmin4
+    container_name: otm_pgadmin4_container
+    restart: always
+    ports:
+      - "8091:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ijtimoiy@mail.com
+      PGADMIN_DEFAULT_PASSWORD: ijtimoiy@pgadmin@
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    networks:
+      - ijtimoiy-network
+      - citizens
+
+  redis:
+    image: redis:latest
+    command: redis-server
+    restart: always
+    ports:
+      - "6374:6379"
+    volumes:
+      - ./redis:/root/redis
+      - ./redis.conf:/usr/local/etc/redis/redis.conf
+    environment:
+      - REDIS_PASSWORD=ijtimoiy#redis#pass
+      - REDIS_PORT=6379
+      - REDIS_DATABASES=16
+    networks:
+      - ijtimoiy-network
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+      - HTTP_USER=root
+      - HTTP_PASSWORD=ijtimoiy#redis#pass
+    ports:
+      - 8088:8081
+    networks:
+      - ijtimoiy-network
+    depends_on:
+      - redis
+
+volumes:
+  local_pgdata:
+  pgadmin-data:
+  redis:
+networks:
+  ijtimoiy-network:
+    driver: bridge
+  citizens:
+    driver: bridge
